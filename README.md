@@ -13,6 +13,7 @@ Reads and edits a running Scratch project for TurboWarp Plus Editor, without any
 | `@kubohiroya/turbowarp-plus-editor-project-model/project-search` | Search across the whole project (`searchProject`, `searchYamlDocuments`, `countVariableAccesses`): blocks, variables, lists, messages, comments, costumes and sounds, with the places each variable is read and written |
 | `@kubohiroya/turbowarp-plus-editor-project-model/project-search-replace` | Replace a search result (`applyProjectSearchReplacement`, `renameProjectMessage`, `replacementText`). Blockly and the workspace come in as structural types; stale results, invalid names and duplicates are refused |
 | `@kubohiroya/turbowarp-plus-editor-project-model/project-search-connections` | What joins the search to the Editor: per-project hooks for navigation, YAML documents and opening replace, and the replace shortcut |
+| `@kubohiroya/turbowarp-plus-editor-project-model/duplicate-code` | Finding duplicate code (`findDuplicateCode`): the same run of blocks, a C-block body or a reporter that occurs more than once, compared exactly, up to renamed variables and literals, or by structure. It works in batches with progress, can be aborted, and leaves out duplicates that lie inside larger ones |
 | `@kubohiroya/turbowarp-plus-editor-project-model` | All of the above |
 
 ## Verification

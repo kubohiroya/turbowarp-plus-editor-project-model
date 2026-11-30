@@ -33,6 +33,10 @@
     "./project-search-connections": {
       "types": "./dist/project-search-connections.d.ts",
       "default": "./dist/project-search-connections.js"
+    },
+    "./duplicate-code": {
+      "types": "./dist/duplicate-code.d.ts",
+      "default": "./dist/duplicate-code.js"
     }
   },
   "files": [
