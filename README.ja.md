@@ -13,6 +13,7 @@ TurboWarp Plus Editor で、実行中の Scratch 作品を画面なしで読み�
 | `@kubohiroya/turbowarp-plus-editor-project-model/project-search` | 作品全体の検索（`searchProject`・`searchYamlDocuments`・`countVariableAccesses`）。ブロック・変数・リスト・メッセージ・コメント・コスチューム・音を探し、変数ごとに読み書きの箇所を数える |
 | `@kubohiroya/turbowarp-plus-editor-project-model/project-search-replace` | 検索結果の置換（`applyProjectSearchReplacement`・`renameProjectMessage`・`replacementText`）。Blockly とワークスペースは構造的な型で受け取り、古くなった結果・不正な名前・重複を拒む |
 | `@kubohiroya/turbowarp-plus-editor-project-model/project-search-connections` | 検索と Editor のつなぎ（作品ごとの移動先・YAML 文書・置換を開く口、置換のショートカット） |
+| `@kubohiroya/turbowarp-plus-editor-project-model/duplicate-code` | 重複コードの検索（`findDuplicateCode`）。同じブロックの並び・C 型ブロックの中身・値ブロックが複数回現れる箇所を、完全一致・名前違い・構造一致のいずれかで探す。少しずつ処理して進捗を返し、中断できる。より大きな重複に含まれるものは報告しない |
 | `@kubohiroya/turbowarp-plus-editor-project-model` | 上のすべて |
 
 ## 検証
