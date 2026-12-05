@@ -37,6 +37,10 @@
     "./duplicate-code": {
       "types": "./dist/duplicate-code.d.ts",
       "default": "./dist/duplicate-code.js"
+    },
+    "./project-focus": {
+      "types": "./dist/project-focus.d.ts",
+      "default": "./dist/project-focus.js"
     }
   },
   "files": [

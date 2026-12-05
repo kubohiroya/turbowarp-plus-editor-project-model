@@ -4,3 +4,4 @@ export * from './project-search.ts';
 export * from './project-search-replace.ts';
 export * from './project-search-connections.ts';
 export * from './duplicate-code.ts';
+export * from './project-focus.ts';
