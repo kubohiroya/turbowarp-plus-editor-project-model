@@ -14,6 +14,7 @@ TurboWarp Plus Editor で、実行中の Scratch 作品を画面なしで読み�
 | `@kubohiroya/turbowarp-plus-editor-project-model/project-search-replace` | 検索結果の置換（`applyProjectSearchReplacement`・`renameProjectMessage`・`replacementText`）。Blockly とワークスペースは構造的な型で受け取り、古くなった結果・不正な名前・重複を拒む |
 | `@kubohiroya/turbowarp-plus-editor-project-model/project-search-connections` | 検索と Editor のつなぎ（作品ごとの移動先・YAML 文書・置換を開く口、置換のショートカット） |
 | `@kubohiroya/turbowarp-plus-editor-project-model/duplicate-code` | 重複コードの検索（`findDuplicateCode`）。同じブロックの並び・C 型ブロックの中身・値ブロックが複数回現れる箇所を、完全一致・名前違い・構造一致のいずれかで探す。少しずつ処理して進捗を返し、中断できる。より大きな重複に含まれるものは報告しない |
+| `@kubohiroya/turbowarp-plus-editor-project-model/project-focus` | リンクが指すブロックの解決（`parseProjectFocus`・`resolveProjectFocus`・`projectFocusErrorText`）。クエリの `focus`（`project.json` か `project.source.json`）・`focus_target`（スプライト名、ステージは `_stage_`）・`focus_block`（ブロック ID）・`focus_script` と `focus_index`（読む順で数えたスクリプトと、その中のブロックの番号。1 から）・`focus_opcode`（照合用）を読み、実行中の作品のブロックを探す。見つからない理由を返す |
 | `@kubohiroya/turbowarp-plus-editor-project-model` | 上のすべて |
 
 ## 検証
