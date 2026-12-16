@@ -41,7 +41,8 @@ jobs:
     if: needs.check.outputs.publish == 'true'
     runs-on: ubuntu-latest
     permissions:
-      contents: read
+      # 公開した commit に版のタグを push する。
+      contents: write
       # Trusted Publisher はこの OIDC トークンで本人確認する。これがないと公開できない。
       id-token: write
     steps:
@@ -66,3 +67,20 @@ jobs:
       - run: npm test
       # provenance は公開リポジトリの Trusted Publisher では自動で付くため、指定しない。
       - run: npm publish
+      # 公開した commit に v<version> タグを付ける。連鎖リリースの executor と同じく、
+      # 既にあるタグは動かさない。別の commit を指していたら、食い違いとして失敗させる。
+      - name: Tag the published commit
+        run: |
+          tag="v$(node -p 'require("./package.json").version')"
+          git fetch --quiet --depth=1 origin "refs/tags/$tag:refs/tags/$tag" 2>/dev/null || true
+          if git rev-parse -q --verify "refs/tags/$tag" > /dev/null; then
+            if [ "$(git rev-parse "$tag^{commit}")" != "$GITHUB_SHA" ]; then
+              echo "::error::$tag は $GITHUB_SHA ではない commit を指している。タグは動かさない。"
+              exit 1
+            fi
+            echo "$tag はすでにこの commit を指している。" >> "$GITHUB_STEP_SUMMARY"
+          else
+            git tag "$tag" "$GITHUB_SHA"
+            git push origin "refs/tags/$tag"
+            echo "$tag を付けた。" >> "$GITHUB_STEP_SUMMARY"
+          fi
