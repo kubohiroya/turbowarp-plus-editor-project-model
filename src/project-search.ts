@@ -12,8 +12,9 @@ type Block = {
     shadow?: boolean;
     fields?: Record<string, Field>;
     inputs?: Record<string, {block?: string; shadow?: string}>;
-    mutation?: {proccode?: string; blockInfo?: {text?: string}};
+    mutation?: {proccode?: string; blockInfo?: DynamicBlockInfo};
 };
+type DynamicBlockInfo = {text?: string; arguments?: Record<string, {type?: string}>};
 type Asset = {name: string};
 type Comment = {text: string; blockId?: string | null};
 type Variable = {name: string; type?: string; isCloud?: boolean; value?: unknown};
@@ -106,6 +107,13 @@ const listAccesses = new Map<string, VariableAccess>([
     ['data_addtolist', 'write'], ['data_deleteoflist', 'write'], ['data_deletealloflist', 'write'],
     ['data_insertatlist', 'write'], ['data_replaceitemoflist', 'write']
 ]);
+
+/** The text a dynamic block saves, without the places of its images: `[ICON]` says nothing to a reader. */
+export function dynamicBlockText(info: DynamicBlockInfo | undefined): string | undefined {
+    if (typeof info?.text !== 'string') return undefined;
+    return info.text.replace(/\[(.+?)]/g, (place, name) => info.arguments?.[name]?.type === 'image' ? '' : place)
+        .replace(/\s+/g, ' ').trim();
+}
 
 function variableAccess(target: Target, block: Block, inputs: [string, Block][],
     stage: Target | undefined, sprites: ReadonlyMap<string, Target>):
@@ -217,7 +225,7 @@ export function searchProject(project: SearchProject, messages: Record<string, s
             const opcode = describeOpcode(block.opcode);
             const procedure = block.mutation?.proccode ??
                 inputs.find(([key]) => key === 'custom_block')?.[1].mutation?.proccode;
-            const customLabel = block.mutation?.blockInfo?.text;
+            const customLabel = dynamicBlockText(block.mutation?.blockInfo);
             const template = procedure ? procedure.replace(/%[sbn]/g, '…') :
                 typeof customLabel === 'string' ? customLabel : opcode.text;
             const label = procedure ? template : describe(target, block, inputs, template);

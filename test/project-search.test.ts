@@ -289,3 +289,11 @@ test('renaming a message from the message section keeps the block references and
     assert.deepEqual(searchProject(project, {}, '合図', true, new Set(['message']))
         .flatMap(group => group.results.map(result => result.label)), ['合図']);
 });
+
+test('a dynamic block is found and shown by the text it saves, without the places of its images', () => {
+    const sprite = target('sprite', ['hat'], [{id: 'hat', opcode: 'functions_hat', mutation: {blockInfo: {
+        text: '[ICON] define tally [ARG1]', arguments: {ICON: {type: 'image'}, ARG1: {type: 'string'}}}}}]);
+    const search = (query: string) => searchProject({targets: [sprite]}, {}, query, false);
+    assert.equal(search('define tally')[0].results[0].label, 'define tally [ARG1]');
+    assert.deepEqual(search('ICON'), []);
+});
