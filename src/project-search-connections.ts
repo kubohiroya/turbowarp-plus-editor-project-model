@@ -32,6 +32,7 @@ type SearchConnection = {
     documents?: SearchDocuments;
     openReplace?: () => void;
     openVariable?: (filter: VariableSearch) => void;
+    openNotes?: (reason: string) => void;
     listeners: Set<() => void>;
 };
 
@@ -104,6 +105,19 @@ export function connectVariableSearchOpener(project: SearchProject, open: (filte
 
 export function openVariableSearch(project: SearchProject, filter: VariableSearch) {
     connections.get(project)?.openVariable?.(filter);
+}
+
+/** The search that lists the blocks with notes of one reason, such as those that do not work in another environment. */
+export function connectNoteSearchOpener(project: SearchProject, open: (reason: string) => void) {
+    const connection = connectionFor(project);
+    connection.openNotes = open;
+    return () => {
+        if (connection.openNotes === open) connection.openNotes = undefined;
+    };
+}
+
+export function openNoteSearch(project: SearchProject, reason: string) {
+    connections.get(project)?.openNotes?.(reason);
 }
 
 const replaceKey = 'F';
