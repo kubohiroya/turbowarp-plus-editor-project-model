@@ -68,6 +68,24 @@ test('filters separate block names, arguments, extension names and comments', ()
     assert.deepEqual(searchProject(project, {}, 'ツール', true, new Set(['block'])), []);
 });
 
+test('blocks with notes are listed with their notes, and a query narrows them', () => {
+    const sprite = target('sprite', ['a', 'say'], [
+        {id: 'a', opcode: 'talk_speak', next: 'b', inputs: {TEXT: {block: 'text'}}},
+        {id: 'text', opcode: 'text', shadow: true, fields: {TEXT: {value: '合図'}}},
+        {id: 'b', opcode: 'talk_stop'}, {id: 'say', opcode: 'looks_say'}
+    ], {comments: {comment: {text: '話す'}}});
+    const clone = {...sprite, id: 'clone', isOriginal: false};
+    const project = {targets: [sprite, clone], getLabelForOpcode: (opcode: string) => opcode.startsWith('talk') ?
+        {category: 'extension', label: opcode === 'talk_stop' ? '合図ツール: 止める' : '合図ツール: 話す [TEXT]'} : undefined};
+    const notes = (of: Target) => new Map(of.id === 'sprite' ? [['a', '使えない'], ['b', '違う'], ['gone', '']] : []);
+    const search = (query: string) => searchProject(project, {}, query, true, new Set(), undefined, notes)
+        .map(group => [group.kind, group.results.map(result => ['block' in result && result.block.id, result.detail])]);
+    assert.deepEqual(search(''), [['block', [['a', '使えない'], ['b', '違う']]]]);
+    assert.deepEqual(search('話す'), [['block', [['a', '使えない']]]]);
+    assert.deepEqual(search('ツール'), [['block', [['a', '使えない'], ['b', '違う']]]]);
+    assert.deepEqual(search('見た目'), []);
+});
+
 test('variable access counts and exact search agree across targets and nested blocks', () => {
     const stage = target('stage', [], [], {isStage: true, variables: {global: {name: '点', type: ''}}});
     const reference = (id: string, opcode: string, variableId: string): Block => ({

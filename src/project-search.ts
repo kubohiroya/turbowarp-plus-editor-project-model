@@ -42,6 +42,8 @@ type BlockKind = 'block' | 'variable' | 'list' | 'message' | 'argument' | 'exten
 type AssetKind = 'costume' | 'backdrop' | 'sound';
 export type SearchKind = BlockKind | AssetKind | 'comment' | 'yaml';
 export type VariableAccess = 'read' | 'write';
+/** The blocks of a target to list, by id, with what to say about each. */
+export type BlockNotes = (target: Target) => ReadonlyMap<string, string>;
 export type VariableSearch = {ownerId: string; variableId: string; access: VariableAccess};
 export const variableAccessLabels = {
     read: ['読み取り', 'Read'],
@@ -162,17 +164,22 @@ export function countVariableAccesses(project: SearchProject, ownerId: string) {
     return counts;
 }
 
+/**
+ * Searches the whole project. With `blockNotes` it lists only the blocks that have a note, with the note as the detail;
+ * the query may be empty then, and narrows them by the name of the block.
+ */
 export function searchProject(project: SearchProject, messages: Record<string, string>, query: string, japanese: boolean,
-    kinds: ReadonlySet<SearchKind> = new Set(Object.keys(headings) as SearchKind[]), variableSearch?: VariableSearch) {
+    kinds: ReadonlySet<SearchKind> = new Set(Object.keys(headings) as SearchKind[]), variableSearch?: VariableSearch,
+    blockNotes?: BlockNotes) {
     const groups = new Map(Object.entries(headings).map(([kind, titles]) => [
         kind as SearchKind, {kind: kind as SearchKind, title: titles[japanese ? 0 : 1], results: [] as ProjectSearchResult[]}
     ]));
     const search = query.trim().normalize('NFC').toLocaleLowerCase();
-    if (!search && !variableSearch) return [];
+    if (!search && !variableSearch && !blockNotes) return [];
 
     const stage = project.targets.find(target => target.isStage);
     const sprites = variableSearch || kinds.has('variable') ? originalSprites(project) : undefined;
-    const searchBlocks = variableSearch || (['block', 'variable', 'list', 'message', 'argument', 'extension'] as const)
+    const searchBlocks = variableSearch || blockNotes || (['block', 'variable', 'list', 'message', 'argument', 'extension'] as const)
         .some(kind => kinds.has(kind));
     const templates = new Map<string, {text: string; extension?: string}>();
     const matches = (value: string) => value.normalize('NFC').toLocaleLowerCase().includes(search);
@@ -211,7 +218,10 @@ export function searchProject(project: SearchProject, messages: Record<string, s
 
     for (const target of project.targets) {
         if (!target.isOriginal) continue;
+        const notes = blockNotes?.(target);
         for (const {block, inputs} of searchBlocks ? walkBlocks(target) : []) {
+            const note = notes?.get(block.id);
+            if (notes && note === undefined) continue;
             const use = sprites && variableAccess(target, block, inputs, stage, sprites);
             if (variableSearch && (!use || use.owner.id !== variableSearch.ownerId ||
                 use.variableId !== variableSearch.variableId || use.access !== variableSearch.access)) continue;
@@ -233,6 +243,10 @@ export function searchProject(project: SearchProject, messages: Record<string, s
                 groups.get(kind)!.results.push({kind, target, block, label, detail, edit, variableAccess: access});
             if (variableSearch && use) {
                 add(list ? 'list' : 'variable', label, use.owner.variables[use.variableId].name, undefined, use.access);
+                continue;
+            }
+            if (notes) {
+                if (matches(label) || matches(block.opcode) || (opcode.extension && matches(opcode.extension))) add('block', label, note);
                 continue;
             }
             if (kinds.has('block') && (matches(template) || matches(block.opcode) ||
@@ -270,7 +284,7 @@ export function searchProject(project: SearchProject, messages: Record<string, s
                 }
             }
         }
-        if (variableSearch) continue;
+        if (variableSearch || notes) continue;
 
         if (kinds.has('comment')) {
             for (const [commentId, comment] of Object.entries(target.comments ?? {})) {
