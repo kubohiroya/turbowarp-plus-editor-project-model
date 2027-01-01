@@ -1,3 +1,5 @@
+import {cloneVariableInput, cloneVariableRead, isCloneVariable} from './clone-variable.ts';
+
 type VariableType = '' | 'list';
 
 export type SpriteVariableEdit =
@@ -123,6 +125,9 @@ function isUsed(target: VariableTarget, targets: readonly VariableTarget[], id: 
     return targets.some(({blocks}) => {
         if (Object.hasOwn(blocks.getAllVariableAndListReferences(), id)) return true;
         return Object.values(blocks._blocks).some(block => {
+            const menu = block.inputs[cloneVariableInput]?.block;
+            const choice = menu ? cloneVariableRead(block.opcode, blocks._blocks[menu]) : undefined;
+            if (choice) return choice.variableId === id && isCloneVariable(choice, target);
             if (block.opcode !== 'sensing_of' || block.fields.PROPERTY?.value !== name) return false;
             const input = block.inputs.OBJECT;
             if (!input?.block) return false;

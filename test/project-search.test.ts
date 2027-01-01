@@ -114,6 +114,46 @@ test('variable access counts and exact search agree across targets and nested bl
     assert.deepEqual(search('sprite', 'global', 'read'), []);
 });
 
+test('blocks of Clones count as reads of the variable in the sprite that has it', () => {
+    const read = (id: string, menu: string, opcode = 'readVariable'): Block => ({
+        id, opcode: 'kubohiroyaactors_' + opcode, inputs: {REF: {block: 'ref'}, VARIABLE: {block: menu}}});
+    const menu = (id: string, choice: unknown): Block => ({
+        id, opcode: 'kubohiroyaactors_menu_variables', shadow: true, fields: {variables: {value: JSON.stringify(choice)}}});
+    const stage = target('stage', [], [], {isStage: true, variables: {global: {name: 'HP', type: ''}}});
+    const hero = target('hero', ['own'], [read('own', 'hp'), menu('hp', {variableId: 'hp'})],
+        {variables: {hp: {name: 'HP', type: ''}, list: {name: '品', type: 'list'}, old: {name: '旧', type: ''}}});
+    const foe = target('foe', ['a', 'b', 'c', 'd', 'e', 'f', 'g'], [
+        read('a', 'hp', 'hasVariable'), read('b', 'legacy'), read('c', 'stale'), read('d', 'global'),
+        read('e', 'list'), read('f', 'dynamic'), read('g', 'none'),
+        menu('hp', {variableId: 'hp'}), menu('legacy', {ownerId: 'hero', variableId: 'old'}),
+        menu('stale', {ownerId: 'gone', variableId: 'hp'}), menu('global', {variableId: 'global'}),
+        menu('list', {variableId: 'list'}), {id: 'dynamic', opcode: 'argument_reporter_string_number'},
+        {id: 'none', opcode: 'kubohiroyaactors_menu_variables', shadow: true, fields: {variables: {value: ''}}}
+    ]);
+    const project = {targets: [stage, hero, foe, {...hero, id: 'clone', isOriginal: false}],
+        getLabelForOpcode: () => ({category: 'extension', label: 'クローン: [REF] の変数 [VARIABLE]'})};
+    const search = (ownerId: string, variableId: string) =>
+        searchProject(project, {}, '', true, new Set(), {ownerId, variableId, access: 'read'})
+            .flatMap(group => group.results.map(result => [group.kind, result.target.id, 'block' in result && result.block.id]));
+    assert.deepEqual([...countVariableAccesses(project, 'hero')], [['hp', {read: 2, write: 0}], ['old', {read: 1, write: 0}]]);
+    assert.deepEqual([...countVariableAccesses(project, 'foe')], []);
+    assert.deepEqual([...countVariableAccesses(project, 'stage')], []);
+    assert.deepEqual(search('hero', 'hp'), [['variable', 'hero', 'own'], ['variable', 'foe', 'a']]);
+    assert.deepEqual(search('hero', 'old'), [['variable', 'foe', 'b']]);
+
+    const byName = searchProject(project, {}, 'hp', true, new Set(['variable', 'argument']));
+    assert.deepEqual(byName.map(group => [group.kind, group.results.map(result => [result.label, result.detail, result.edit])]),
+        [['variable', [['HP', '[REF] の変数 [VARIABLE] HP', undefined], ['HP', '[REF] の変数 [VARIABLE] HP', undefined]]]]);
+    // What the menu saves is no argument to find or replace.
+    assert.deepEqual(searchProject(project, {}, 'variableId', true), []);
+
+    // The sprite was added again from its file, with the same variable ids.
+    const again = {...hero, id: 'again', getName: () => 'hero2'};
+    project.targets.push(again);
+    assert.deepEqual(countVariableAccesses(project, 'hero').get('hp'), {read: 3, write: 0});
+    assert.deepEqual(countVariableAccesses(project, 'again').get('hp'), {read: 3, write: 0});
+});
+
 test('YAML results preserve document identity and UTF-16 offsets for each literal match', () => {
     const documents = ['a', 'b'].map(documentId => ({
         reference: {providerId: 'provider', documentId},

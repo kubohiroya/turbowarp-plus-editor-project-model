@@ -98,6 +98,26 @@ test('refuses to delete a variable that a block or a sensing_of block uses', () 
     assert.deepEqual(free.events, [{type: 'var_delete', varId: 'v'}]);
 });
 
+test('refuses to delete a variable that a block of Clones in any sprite uses', () => {
+    const remove = (choice: unknown, {opcode = 'readVariable', dynamic = false} = {}) => {
+        const sprite = makeTarget('sprite', {variables: {v: {name: 'speed', type: ''}}});
+        const reader = makeTarget('reader', {blocks: {
+            read: {opcode: 'kubohiroyaactors_' + opcode, fields: {},
+                inputs: {VARIABLE: {block: dynamic ? 'value' : 'menu', shadow: 'menu'}}},
+            value: {opcode: 'data_variable', fields: {}, inputs: {}},
+            menu: {opcode: 'kubohiroyaactors_menu_variables', fields: {variables: {value: JSON.stringify(choice)}}, inputs: {}}
+        }});
+        return editSpriteVariable(makeProject(sprite, [reader]).vm, 'sprite', {type: 'delete', id: 'v'});
+    };
+    assert.equal(remove({variableId: 'v'}), 'inUse');
+    assert.equal(remove({variableId: 'v'}, {opcode: 'hasVariable'}), 'inUse');
+    assert.equal(remove({variableId: 'v', ownerId: 'sprite'}), 'inUse');
+    assert.equal(remove({variableId: 'v', ownerId: 'reader'}), undefined);
+    assert.equal(remove({variableId: 'other'}), undefined);
+    // A block covers the menu, and its choice has no effect.
+    assert.equal(remove({variableId: 'v'}, {dynamic: true}), undefined);
+});
+
 test('is unavailable for a clone, another target, or a list', () => {
     const clone = makeTarget('clone', {isOriginal: false});
     assert.equal(editSpriteVariable(makeProject(clone).vm, 'clone', {type: 'create', name: 'x'}), 'unavailable');
