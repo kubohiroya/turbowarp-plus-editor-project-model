@@ -13,6 +13,7 @@ Reads and edits a running Scratch project for TurboWarp Plus Editor, without any
 | Import | Contents |
 | --- | --- |
 | `@kubohiroya/turbowarp-plus-editor-project-model/project-messages` | Which blocks send or receive each broadcast message (`scanProjectMessages`, `scanTargetMessages`, `projectMessageGraph`, `messageReference`), and whether a message can be renamed (`checkMessageRename`) |
+| `@kubohiroya/turbowarp-plus-editor-project-model/project-events` | Read-only symbol event queries for Events and Clones (`createEventGraph`) |
 | `@kubohiroya/turbowarp-plus-editor-project-model/sprite-variable-edit` | Creating, renaming and deleting a variable of the editing sprite or the stage (`editSpriteVariable`). It refuses duplicate names, keeps the cloud prefix, and refuses to delete a variable that a block uses. Also reading a variable or list as a plain value (`readSpriteVariable`), writing its value with a type check (`writeSpriteVariableValue`), and showing or hiding its stage monitor (`showSpriteVariableOnStage`) |
 | `@kubohiroya/turbowarp-plus-editor-project-model/project-search` | Search across the whole project (`searchProject`, `searchYamlDocuments`, `countVariableAccesses`): blocks, variables, lists, messages, comments, costumes and sounds, with the places each variable is read and written. With `blockNotes`, `searchProject` lists only the blocks that have a note, with the note |
 | `@kubohiroya/turbowarp-plus-editor-project-model/project-search-replace` | Replace a search result (`applyProjectSearchReplacement`, `renameProjectMessage`, `replacementText`). Blockly and the workspace come in as structural types; stale results, invalid names and duplicates are refused |
@@ -20,6 +21,12 @@ Reads and edits a running Scratch project for TurboWarp Plus Editor, without any
 | `@kubohiroya/turbowarp-plus-editor-project-model/duplicate-code` | Finding duplicate code (`findDuplicateCode`): the same run of blocks, a C-block body or a reporter that occurs more than once, compared exactly, up to renamed variables and literals, or by structure. It works in batches with progress, can be aborted, and leaves out duplicates that lie inside larger ones |
 | `@kubohiroya/turbowarp-plus-editor-project-model/project-focus` | Resolving the block a link points at (`parseProjectFocus`, `resolveProjectFocus`, `projectFocusErrorText`). Reads `focus` (`project.json` or `project.source.json`), `focus_target` (a sprite's name, or `_stage_`), `focus_block` (a block id), `focus_script` and `focus_index` (the script in reading order and the block within it, counted from 1) and `focus_opcode` (a check) from a query, finds the block in the running project, and says why when it cannot |
 | `@kubohiroya/turbowarp-plus-editor-project-model` | All of the above |
+
+## Querying events
+
+Create a graph per project and caller with the saved opcode tables from both extensions’ `eventBlockMetadata()`, the Named Values `symbols` port and a `live` callback returning the caller’s current Events port. Pass `{symbolId}` to `senders`, `receivers` and `registrations` for saved sites on originals. The `kind` property distinguishes ordinary and targeted sites. A computed input is `dynamic` in `unresolved()`. Hidden menus and clone keys never supply event IDs.
+
+Use `subscriptions`, `liveReceivers` and `sources` to read current registrations. A successful empty array means zero matches. An absent script table or live capability returns `UNAVAILABLE` for its own query. Symbol errors such as `OUT_OF_SCOPE` are preserved. Bind `onProjectChange` to script edits or call `invalidate()` after editing. Pass the Events service’s `onChange` as `onEventsChange` for live notifications. Dispose the graph when changing projects or removing the caller. Removing this connection leaves existing broadcasts and event delivery unchanged.
 
 ## Verification
 

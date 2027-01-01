@@ -18,6 +18,10 @@
       "types": "./dist/project-messages.d.ts",
       "default": "./dist/project-messages.js"
     },
+    "./project-events": {
+      "types": "./dist/project-events.d.ts",
+      "default": "./dist/project-events.js"
+    },
     "./sprite-variable-edit": {
       "types": "./dist/sprite-variable-edit.d.ts",
       "default": "./dist/sprite-variable-edit.js"

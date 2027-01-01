@@ -13,6 +13,7 @@ TurboWarp Plus Editor で、実行中の Scratch 作品を画面なしで読み�
 | import | 内容 |
 | --- | --- |
 | `@kubohiroya/turbowarp-plus-editor-project-model/project-messages` | どのブロックが各メッセージを送り、受け取るか（`scanProjectMessages`・`scanTargetMessages`・`projectMessageGraph`・`messageReference`）と、メッセージの名前を変えられるか（`checkMessageRename`） |
+| `@kubohiroya/turbowarp-plus-editor-project-model/project-events` | Events と Clones のシンボルイベントの読み取り専用照会（`createEventGraph`） |
 | `@kubohiroya/turbowarp-plus-editor-project-model/sprite-variable-edit` | 編集中のスプライトまたはステージの変数の作成・名前変更・削除（`editSpriteVariable`）。重複する名前を拒み、クラウド変数の接頭辞を保ち、ブロックが使っている変数は削除しない。変数・リストを値として読む（`readSpriteVariable`）、型を確かめて値を書く（`writeSpriteVariableValue`）、ステージのモニターを表示・非表示にする（`showSpriteVariableOnStage`）関数もある |
 | `@kubohiroya/turbowarp-plus-editor-project-model/project-search` | 作品全体の検索（`searchProject`・`searchYamlDocuments`・`countVariableAccesses`）。ブロック・変数・リスト・メッセージ・コメント・コスチューム・音を探し、変数ごとに読み書きの箇所を数える。`searchProject` に `blockNotes` を渡すと、注意の付いたブロックだけを、その注意とともに一覧にする |
 | `@kubohiroya/turbowarp-plus-editor-project-model/project-search-replace` | 検索結果の置換（`applyProjectSearchReplacement`・`renameProjectMessage`・`replacementText`）。Blockly とワークスペースは構造的な型で受け取り、古くなった結果・不正な名前・重複を拒む |
@@ -20,6 +21,12 @@ TurboWarp Plus Editor で、実行中の Scratch 作品を画面なしで読み�
 | `@kubohiroya/turbowarp-plus-editor-project-model/duplicate-code` | 重複コードの検索（`findDuplicateCode`）。同じブロックの並び・C 型ブロックの中身・値ブロックが複数回現れる箇所を、完全一致・名前違い・構造一致のいずれかで探す。少しずつ処理して進捗を返し、中断できる。より大きな重複に含まれるものは報告しない |
 | `@kubohiroya/turbowarp-plus-editor-project-model/project-focus` | リンクが指すブロックの解決（`parseProjectFocus`・`resolveProjectFocus`・`projectFocusErrorText`）。クエリの `focus`（`project.json` か `project.source.json`）・`focus_target`（スプライト名、ステージは `_stage_`）・`focus_block`（ブロック ID）・`focus_script` と `focus_index`（読む順で数えたスクリプトと、その中のブロックの番号。1 から）・`focus_opcode`（照合用）を読み、実行中の作品のブロックを探す。見つからない理由を返す |
 | `@kubohiroya/turbowarp-plus-editor-project-model` | 上のすべて |
+
+## イベントの照会
+
+作品と呼出元ごとにグラフを作ります。両拡張の `eventBlockMetadata()` による保存時 opcode の一覧、Named Values の `symbols`、呼出元の最新の Events ポートを返す `live` を渡します。`senders`・`receivers`・`registrations` に `{symbolId}` を指定すると原本のコード上の箇所を返します。`kind` で通常と個体宛てを区別します。式による指定は `unresolved()` の `dynamic` に含めます。式の裏に残ったメニューや個体のキーはイベント ID に使いません。
+
+現在の登録は `subscriptions`・`liveReceivers`・`sources` で調べます。正常な空一覧は0件です。解析用のコードや実行時 API がなければ該当する照会だけが `UNAVAILABLE` を返します。`OUT_OF_SCOPE` などのシンボルのエラーは保持します。コードの編集通知を `onProjectChange` に渡すか編集後に `invalidate()` を呼びます。登録の変更通知には Events の `onChange` を `onEventsChange` に渡します。作品切替や呼出元の削除時に `dispose()` で解除します。照会の接続を外しても標準メッセージとイベントの配送は変わりません。
 
 ## 検証
 
