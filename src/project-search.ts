@@ -1,6 +1,7 @@
 // The judgement for broadcast blocks lives in project-messages, which the layout's message
 // section also uses, so the section and this search agree.
 import {messageReference} from './project-messages.ts';
+import {cloneVariableChoice, cloneVariableInput, cloneVariableRead, isCloneVariable} from './clone-variable.ts';
 import {literalSearchMatches} from './literal-search.ts';
 export {literalSearchPattern} from './literal-search.ts';
 
@@ -117,9 +118,10 @@ export function dynamicBlockText(info: DynamicBlockInfo | undefined): string | u
         .replace(/\s+/g, ' ').trim();
 }
 
+type VariableUse = {owner: Target; variableId: string; access: VariableAccess};
+
 function variableAccess(target: Target, block: Block, inputs: [string, Block][],
-    stage: Target | undefined, sprites: ReadonlyMap<string, Target>):
-    {owner: Target; variableId: string; access: VariableAccess} | undefined {
+    stage: Target | undefined, sprites: ReadonlyMap<string, Target>): VariableUse | undefined {
     if (block.opcode === 'sensing_of') {
         const menu = inputs.find(([key]) => key === 'OBJECT')?.[1];
         if (!menu?.shadow || menu.opcode !== 'sensing_of_object_menu') return;
@@ -144,6 +146,16 @@ function variableAccess(target: Target, block: Block, inputs: [string, Block][],
     if (owner?.variables[variableId]?.type === (listAccess ? 'list' : '')) return {owner, variableId, access};
 }
 
+/** Usually one variable. A block of Clones can read the variable of each sprite that has the same variable id. */
+function variableUses(target: Target, block: Block, inputs: [string, Block][],
+    stage: Target | undefined, sprites: ReadonlyMap<string, Target>): VariableUse[] {
+    const choice = cloneVariableRead(block.opcode, inputs.find(([key]) => key === cloneVariableInput)?.[1]);
+    if (choice) return Array.from(sprites.values()).filter(owner => isCloneVariable(choice, owner))
+        .map(owner => ({owner, variableId: choice.variableId, access: 'read'}));
+    const use = variableAccess(target, block, inputs, stage, sprites);
+    return use ? [use] : [];
+}
+
 const originalSprites = (project: SearchProject) =>
     new Map(project.targets.filter(target => target.isOriginal && !target.isStage).map(target => [target.getName(), target]));
 
@@ -154,8 +166,8 @@ export function countVariableAccesses(project: SearchProject, ownerId: string) {
     for (const target of project.targets) {
         if (!target.isOriginal) continue;
         for (const {block, inputs} of walkBlocks(target)) {
-            const use = variableAccess(target, block, inputs, stage, sprites);
-            if (use?.owner.id !== ownerId) continue;
+            const use = variableUses(target, block, inputs, stage, sprites).find(({owner}) => owner.id === ownerId);
+            if (!use) continue;
             const count = counts.get(use.variableId) ?? {read: 0, write: 0};
             count[use.access]++;
             counts.set(use.variableId, count);
@@ -178,7 +190,8 @@ export function searchProject(project: SearchProject, messages: Record<string, s
     if (!search && !variableSearch && !blockNotes) return [];
 
     const stage = project.targets.find(target => target.isStage);
-    const sprites = variableSearch || kinds.has('variable') ? originalSprites(project) : undefined;
+    const sprites = originalSprites(project);
+    const searchVariables = Boolean(variableSearch) || kinds.has('variable');
     const searchBlocks = variableSearch || blockNotes || (['block', 'variable', 'list', 'message', 'argument', 'extension'] as const)
         .some(kind => kinds.has(kind));
     const templates = new Map<string, {text: string; extension?: string}>();
@@ -204,11 +217,19 @@ export function searchProject(project: SearchProject, messages: Record<string, s
             target.variables[field.id] ?? stage?.variables[field.id] : undefined;
         return String(variable?.name ?? field.value ?? '');
     };
+    // The menu of Clones saves the id of the variable, which says nothing to a reader.
+    const cloneVariableName = (menu: Block) => {
+        const choice = cloneVariableChoice(menu);
+        if (!choice) return;
+        const owners = Array.from(sprites.values()).filter(owner => isCloneVariable(choice, owner));
+        return owners.length ? [...new Set(owners.map(owner => owner.variables[choice.variableId].name))].join(', ') : '…';
+    };
     const describe = (target: Target, block: Block, inputs: [string, Block][], template: string) => {
         const values = [
             ...Object.entries(block.fields ?? {}).map(([key, field]) => fieldText(target, key, field)),
             ...inputs.filter(([key]) => !key.startsWith('SUBSTACK')).map(([, child]) =>
-                child.shadow ? Object.values(child.fields ?? {}).map(field => String(field.value ?? '')).join(' ') :
+                child.shadow ? cloneVariableName(child) ??
+                    Object.values(child.fields ?? {}).map(field => String(field.value ?? '')).join(' ') :
                     Object.entries(child.fields ?? {}).map(([key, field]) => fieldText(target, key, field)).join(' ') || '…')
         ];
         if (block.opcode === 'event_whenflagclicked') values.unshift(japanese ? '緑の旗' : 'green flag');
@@ -222,9 +243,11 @@ export function searchProject(project: SearchProject, messages: Record<string, s
         for (const {block, inputs} of searchBlocks ? walkBlocks(target) : []) {
             const note = notes?.get(block.id);
             if (notes && note === undefined) continue;
-            const use = sprites && variableAccess(target, block, inputs, stage, sprites);
-            if (variableSearch && (!use || use.owner.id !== variableSearch.ownerId ||
-                use.variableId !== variableSearch.variableId || use.access !== variableSearch.access)) continue;
+            const uses = searchVariables ? variableUses(target, block, inputs, stage, sprites) : [];
+            const use = variableSearch ? uses.find(({owner, variableId, access}) => owner.id === variableSearch.ownerId &&
+                variableId === variableSearch.variableId && access === variableSearch.access) :
+                uses.find(({owner, variableId}) => matches(owner.variables[variableId].name)) ?? uses[0];
+            if (variableSearch && !use) continue;
 
             const variable = block.fields?.VARIABLE;
             const list = block.fields?.LIST;
@@ -271,6 +294,7 @@ export function searchProject(project: SearchProject, messages: Record<string, s
             if (kinds.has('extension') && opcode.extension && matches(opcode.extension)) add('extension', opcode.extension, label);
             if (kinds.has('argument')) {
                 const addArguments = (owner: Block) => {
+                    if (cloneVariableChoice(owner)) return;
                     for (const [key, field] of Object.entries(owner.fields ?? {})) {
                         if (field === reference || (message && key === 'BROADCAST_OPTION')) continue;
                         const value = String(field.value ?? '');
