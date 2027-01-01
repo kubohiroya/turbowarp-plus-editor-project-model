@@ -6,6 +6,8 @@
  * types and never imports the VM or the GUI.
  */
 
+import {walkScripts} from './project-scripts.ts';
+
 type Field = {id?: string; value?: unknown};
 
 type Block = {
@@ -104,28 +106,6 @@ export interface ProjectMessage {
 }
 
 const messageKey = (id: string | undefined, name: string) => id ?? 'name:' + name;
-
-function* walkScripts(blocks: Blocks) {
-    for (const rootId of blocks.getScripts()) {
-        const root = blocks.getBlock(rootId);
-        if (!root) continue;
-        const pending = [rootId];
-        const seen = new Set<string>();
-        while (pending.length) {
-            const id = pending.pop();
-            if (!id || seen.has(id)) continue;
-            seen.add(id);
-            const block = blocks.getBlock(id);
-            if (!block || block.shadow) continue;
-            yield {root, block};
-            if (block.next) pending.push(block.next);
-            for (const input of Object.values(block.inputs ?? {})) {
-                // A shadow holds a dropdown or a literal, which messageReference reads directly.
-                if (input.block && input.block !== input.shadow) pending.push(input.block);
-            }
-        }
-    }
-}
 
 const statusOf = (sends: readonly unknown[], receives: readonly unknown[]): MessageStatus =>
     sends.length && receives.length ? 'both' : sends.length ? 'sendOnly' : receives.length ? 'receiveOnly' : 'unused';
