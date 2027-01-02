@@ -37,3 +37,5 @@ Run `npm test` to build the package and run the unit tests.
 MPL-2.0. `project-messages` and `sprite-variable-edit` were split out of `@kubohiroya/turbowarp-plus-editor-layout`, and their history is kept in this repository.
 
 `project-search`, `project-search-replace` and `project-search-connections` moved here from `packages/editor-ui` in turbowarp-plus-editor. The same author wrote them, and they changed from GPL-3.0 to MPL-2.0 in the move. The provenance audit is in the "由来の監査（7b）" section of the [migration plan in turbowarp-plus-packages](https://github.com/kubohiroya/turbowarp-plus-packages/blob/main/docs/editor-migration-plan.ja.md).
+
+Pass `createCallerQueries(host).forTarget` as the third argument to `createMessageBlocks`. Menus use `editingTarget()`, while a running script uses its own target. Supply the current Named Values symbol provider, Events and Clones block metadata, and project change notifications. Implement `live(target)` by getting a fresh Events port with `forTarget(target)` on each call because stop invalidates existing ports. Notify on edits, project loads and target removal. Dispose both the blocks and the query provider on teardown.
