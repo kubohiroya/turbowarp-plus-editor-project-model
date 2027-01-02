@@ -112,6 +112,20 @@ const statusOf = (sends: readonly unknown[], receives: readonly unknown[]): Mess
 
 /** Every message in the project, with the places that send and receive it. */
 export function scanProjectMessages(project: MessageProject): readonly ProjectMessage[] {
+    return scanMessageSites(project).messages;
+}
+
+export type UnknownSend = Readonly<{
+    owner: Readonly<MessageGraphNode>;
+    blockId: string;
+    scriptId: string;
+    wait: boolean;
+    reason: 'dynamic' | 'unresolved';
+}>;
+
+/** Keep the UI's ordering and record non-static sends during the same traversal. */
+export function scanMessageSites(project: MessageProject) {
+    const unknownSends: UnknownSend[] = [];
     const stage = project.targets.find(target => target.isStage);
     const found = new Map<string, {key: string; id?: string; name: string; sends: MessageUse[]; receives: MessageUse[]}>();
     const ensure = (id: string | undefined, name: string) => {
@@ -138,7 +152,20 @@ export function scanProjectMessages(project: MessageProject): readonly ProjectMe
         const targetName = target.getName();
         for (const {root, block} of walkScripts(target.blocks)) {
             const reference = messageReference(target, block, stage);
-            if (!reference) continue;
+            if (!reference) {
+                if ((sendOpcodes as readonly string[]).includes(block.opcode)) {
+                    const input = block.inputs?.BROADCAST_INPUT;
+                    const active = input?.block && target.blocks.getBlock(input.block);
+                    const dynamic = active && !active.shadow && active.id !== input?.shadow &&
+                        active.opcode !== 'event_broadcast_menu';
+                    unknownSends.push({
+                        owner: {id: target.id, name: targetName, isStage: target.isStage},
+                        blockId: block.id, scriptId: root.id, wait: block.opcode === 'event_broadcastandwait',
+                        reason: dynamic ? 'dynamic' : 'unresolved'
+                    });
+                }
+                continue;
+            }
             const hat = root.opcode === receiveOpcode ? messageReference(target, root, stage) : undefined;
             const entry = ensure(reference.id, reference.name);
             const use: MessageUse = {
@@ -157,9 +184,10 @@ export function scanProjectMessages(project: MessageProject): readonly ProjectMe
         }
     }
 
-    return [...found.values()]
+    const messages: ProjectMessage[] = [...found.values()]
         .map(({key, id, name, sends, receives}) => ({key, id, name, sends, receives, status: statusOf(sends, receives)}))
         .sort((left, right) => left.name.localeCompare(right.name) || left.key.localeCompare(right.key));
+    return {messages, unknownSends};
 }
 
 export type MessageRenameError = 'emptyName' | 'duplicateName' | 'unavailable';
