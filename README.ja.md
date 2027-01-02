@@ -47,3 +47,5 @@ MPL-2.0。`project-messages`・`sprite-variable-edit` は `@kubohiroya/turbowarp
 イベントには呼出元の参照範囲に限定した `EventQueries` を渡す。メニューとシンボル解決は Named Values に、静的な箇所と現在の購読の区別は `createEventGraph` に委ねる。購読を照会できない場合と0件の場合は異なる。ブロック側は作品変更・読込・原本の増減でキャッシュを無効化する。API を直接使い変更通知を提供しないホストは編集後に `invalidate()` を呼ぶ。終了時に `dispose()` し、ホストが渡したイベントグラフも所有者が破棄する。
 
 切り戻すときは追加の登録を外し、前の版に戻す。従来のメッセージの送信や待機、保存形式に変更はない。
+
+`createCallerQueries(host)` の `forTarget` を `createMessageBlocks` の第3引数に渡す。メニューでは `editingTarget()`、実行時はスクリプトの対象を用いる。ホストは Named Values の現在のシンボル提供元、Events と Clones のブロック定義、作品変更の購読を提供する。全停止で接続が失効するため、`live(target)` は毎回 Events の `forTarget(target)` から取得する。作品読込・編集・個体削除で変更を通知し、終了時にはブロックと照会の両方を `dispose()` する。

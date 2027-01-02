@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {EventEmitter} from 'node:events';
-import {createMessageBlocks} from '../dist/message-queries.js';
+import {createCallerQueries, createMessageBlocks} from '../dist/message-queries.js';
 import {createEventGraph} from '../dist/project-events.js';
 import {scanProjectMessages} from '../dist/project-messages.js';
 
@@ -183,4 +183,63 @@ test('event reporters keep static hats separate from subscriptions and unavailab
     assert.equal(ext.lastError({}, u), '');
     ext.dispose();
     graph.dispose();
+});
+
+test('caller menus, clone permissions and fresh live ports are independent of editing focus', () => {
+    const {host, edited, changed} = setup();
+    const [owner, clone] = host.project.targets;
+    let editing = owner, count = 2;
+    let symbols = {
+        ...host.symbols,
+        resolveFor(value, request) {
+            const result = host.symbols.resolveFor(value, request);
+            if (result.ok && request.callerTargetId === clone.id && result.value.id === 'b')
+                return {ok: false, code: 'OUT_OF_SCOPE'};
+            return result;
+        },
+        menuItems(id, use) {
+            assert.equal(use, 'event');
+            return ['a','b','private'].map(key => ({text: key, value: key + ':Hit'}));
+        }
+    };
+    const queries = createCallerQueries({...host, editingTarget: () => editing, symbols: () => symbols,
+        live: target => {
+            assert.equal(target, clone);
+            const entries = Array.from({length: count}, (_, i) => ({ownerId: clone.id, receiverId: String(i)}));
+            return {subscriptions: () => ({ok: true, value: entries})};
+        }});
+    const runtime = Object.assign(new EventEmitter(), host.project);
+    const ext = createMessageBlocks(runtime, () => false, queries.forTarget);
+    const u = {target: clone, thread: {}};
+    const read = id => ext.eventQuery({EVENT: id + ':Hit', WHAT: 'subscriptions'}, u);
+    assert.deepEqual(ext.eventMenu().map(item => item.text), ['a', 'b']);
+    assert.equal(read('b'), '');
+    assert.equal(ext.lastError({}, u), 'NOT_FOUND');
+    assert.equal(read('a'), 2);
+    count = 0;
+    assert.equal(read('a'), 0);
+    editing = clone;
+    assert.deepEqual(ext.eventMenu().map(item => item.text), ['a']);
+    assert.equal(queries.forTarget({...clone}), undefined);
+    const prior = queries.forTarget();
+    changed.fire();
+    assert.deepEqual(prior.menu(), []);
+    assert.deepEqual(prior.graph.subscriptions(event), unavailable);
+    const next = queries.forTarget();
+    edited.fire();
+    assert.equal(next.resolve('a:Hit'), undefined);
+    assert.equal(read('a'), 0);
+    const saved = symbols;
+    symbols = undefined;
+    assert.equal(read('a'), '');
+    assert.equal(ext.lastError({}, u), 'UNAVAILABLE');
+    assert.equal(changed.listeners.size, 0);
+    symbols = saved;
+    assert.equal(read('a'), 0);
+    queries.dispose();
+    queries.dispose();
+    ext.dispose();
+    assert.equal(changed.listeners.size, 0);
+    assert.equal(edited.listeners.size, 0);
+    assert.equal(queries.forTarget(owner), undefined);
 });
