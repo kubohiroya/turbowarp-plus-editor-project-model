@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
+import {EventEmitter} from 'node:events';
+import {createMessageBlocks} from '../dist/message-queries.js';
 import {createEventGraph} from '../dist/project-events.js';
 import {scanProjectMessages} from '../dist/project-messages.js';
 
@@ -152,5 +154,33 @@ test('independent availability of scripts, metadata and live registrations', () 
     assert.deepEqual(graph.liveReceivers(event), unavailable);
     assert.deepEqual(graph.sources(event), unavailable);
     assert.deepEqual(graph.subscriptions(event), unavailable);
+    graph.dispose();
+});
+
+test('event reporters keep static hats separate from subscriptions and unavailable ports', () => {
+    const {host, active} = setup();
+    const target = host.project.targets[0];
+    const graph = createEventGraph(host);
+    const runtime = Object.assign(new EventEmitter(), host.project);
+    const ext = createMessageBlocks(runtime, () => true, () => ({
+        menu: () => [{text: 'Hit', value: 'a'}, {text: 'Hit (local)', value: 'b'}],
+        resolve: symbolId => ({symbolId}), graph
+    }));
+    const u = {target, thread: {}};
+    assert.equal(ext.eventQuery({EVENT: 'a', WHAT: 'hats'}, u), 1);
+    assert.equal(ext.eventQuery({EVENT: 'a', WHAT: 'senders'}, u), '["Cat"]');
+    assert.equal(ext.eventQuery({EVENT: 'a', WHAT: 'subscriptions'}, u), 0);
+    active.push({ownerId: 'copy', receiverId: '1', kind: 'subscription'});
+    assert.equal(ext.eventQuery({EVENT: 'a', WHAT: 'subscriptions'}, u), 1);
+    assert.equal(ext.unhandledEvents({}, u), '[]');
+    host.metadata = host.metadata.filter(info => info.operation !== 'whenAddressed');
+    graph.invalidate();
+    assert.equal(ext.unhandledEvents({}, u), '["Hit (local)"]');
+    host.live = () => undefined;
+    assert.equal(ext.eventQuery({EVENT: 'a', WHAT: 'subscriptions'}, u), '');
+    assert.equal(ext.lastError({}, u), 'UNAVAILABLE');
+    assert.equal(ext.eventQuery({EVENT: 'a', WHAT: 'hats'}, u), 1);
+    assert.equal(ext.lastError({}, u), '');
+    ext.dispose();
     graph.dispose();
 });

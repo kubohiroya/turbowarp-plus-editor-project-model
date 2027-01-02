@@ -37,3 +37,13 @@ TurboWarp Plus Editor で、実行中の Scratch 作品を画面なしで読み�
 MPL-2.0。`project-messages`・`sprite-variable-edit` は `@kubohiroya/turbowarp-plus-editor-layout` から切り出したコードで、その履歴をこのリポジトリに残している。
 
 `project-search`・`project-search-replace`・`project-search-connections` は、turbowarp-plus-editor の `packages/editor-ui` から移した。同じ作者が書いたもので、GPL-3.0 から MPL-2.0 にした。由来の監査は [turbowarp-plus-packages の移行計画](https://github.com/kubohiroya/turbowarp-plus-packages/blob/main/docs/editor-migration-plan.ja.md)の「由来の監査（7b）」にある。
+
+## 作品からのメッセージ照会（Plus Packages #435）
+
+公開口 `@kubohiroya/turbowarp-plus-editor-project-model/message-queries` の `createMessageIndex(project, onChange?)` は、最初の照会でステージと原本を走査する。宣言を含む `all()`、完全一致の `lookup({name})` または `lookup({key})`、対象別の `forTarget(id, 'send' | 'receive')`、`unknownSends()` と `graph()` を提供する。静的な送受信箇所を数え、式を実行しない。式による送信は dynamic、入力欠落は unresolved として区別する。グラフの version は 1。既存画面の並びは維持し、作品向けには UTF-16 の順で並べる。
+
+`createMessageBlocks(runtime, isJapanese, events?)` は日英のブロック定義と実装を返す。登録はホストが明示的に行う。試験用 ID は `kubohiroyamessagequeries`。クローンは共有する原本のコードを調べる。同名の別 ID は AMBIGUOUS、対象不明は NO_TARGET。解析に必要なブロックを持たない場合、または購読の照会に必要な機能がない場合は UNAVAILABLE をスレッド別に保持する。未知のメッセージ名は通常の該当なしとして扱う。
+
+イベントには呼出元の参照範囲に限定した `EventQueries` を渡す。メニューとシンボル解決は Named Values に、静的な箇所と現在の購読の区別は `createEventGraph` に委ねる。購読を照会できない場合と0件の場合は異なる。ブロック側は作品変更・読込・原本の増減でキャッシュを無効化する。API を直接使い変更通知を提供しないホストは編集後に `invalidate()` を呼ぶ。終了時に `dispose()` し、ホストが渡したイベントグラフも所有者が破棄する。
+
+切り戻すときは追加の登録を外し、前の版に戻す。従来のメッセージの送信や待機、保存形式に変更はない。

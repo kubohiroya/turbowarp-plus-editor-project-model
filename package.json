@@ -18,6 +18,10 @@
       "types": "./dist/project-messages.d.ts",
       "default": "./dist/project-messages.js"
     },
+    "./message-queries": {
+      "types": "./dist/message-queries.d.ts",
+      "default": "./dist/message-queries.js"
+    },
     "./project-events": {
       "types": "./dist/project-events.d.ts",
       "default": "./dist/project-events.js"

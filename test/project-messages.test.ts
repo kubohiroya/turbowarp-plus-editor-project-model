@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
+import {createMessageIndex, createMessageBlocks} from '../dist/message-queries.js';
+import {EventEmitter} from 'node:events';
 import {
     checkMessageRename, messageReference, projectMessageGraph, scanProjectMessages, scanTargetMessages
 } from '../dist/project-messages.js';
@@ -250,4 +252,98 @@ test('a rename is refused when the name is empty or already taken anywhere in th
     assert.deepEqual(checkMessageRename(messages, go, 'IDLE'), {error: 'duplicateName'});
     assert.deepEqual(checkMessageRename(messages, go, 'go'), {unchanged: true});
     assert.deepEqual(checkMessageRename(messages, go, '  start  '), {name: 'start'});
+});
+
+function queryFixture() {
+    const stage = makeTarget({id: 's', name: 'Stage', isStage: true,
+        variables: {id: {type: 'broadcast_msg', name: '開始'}, idle: {type: 'broadcast_msg', name: 'idle'}},
+        blocks: {on: hat('id', 'old')}});
+    const a = makeTarget({id: 'a', name: 'A', blocks: {one: hat('id', 'old'), two: hat('id', 'old')}});
+    const clone = {...a, id: 'clone', isOriginal: false};
+    const b = makeTarget({id: 'b', name: 'B', blocks: {
+        start: {opcode: 'control_forever', inputs: {SUBSTACK: {block: 'wait'}}},
+        wait: send('m', 'dynamic', true), m: menu('id', 'old'),
+        dynamic: {opcode: 'event_broadcast', inputs: {BROADCAST_INPUT: {block: 'expr', shadow: 'm'}}},
+        expr: {opcode: 'data_variable'}
+    }});
+    return {runtime: Object.assign(new EventEmitter(), {targets: [b, a, clone, stage]}), stage, a, b, clone};
+}
+
+test('code counts include the stage, exclude clones and hidden shadows, and survive edits', () => {
+    const {runtime, stage, a, b} = queryFixture();
+    let scans = 0;
+    const scripts = a.blocks.getScripts;
+    a.blocks.getScripts = () => { scans++; return scripts(); };
+    const index = createMessageIndex(runtime, fn => {
+        runtime.on('edit', fn);
+        return () => runtime.off('edit', fn);
+    });
+    assert.equal(scans, 0);
+    const graph = index.graph()!;
+    assert.equal(graph.version, 1);
+    assert.deepEqual(graph.targets.map(t => t.id), ['s', 'a', 'b']);
+    assert.deepEqual(graph.messages.map(m => m.status), ['unused', 'both']);
+    assert.deepEqual(graph.edges.map(e => [e.targetId, e.count]), [['s', 1], ['a', 2], ['b', 1]]);
+    assert.deepEqual(index.forTarget('a', 'receive'), {ok: true, value: ['id']});
+    assert.deepEqual(index.unknownSends().map(s => [s.reason, s.scriptId]), [['dynamic', 'start']]);
+    assert.equal(index.lookup({name: '開始'}).ok, true);
+    assert.equal(index.lookup({key: 'id'}).ok, true);
+    assert.equal(scans, 1);
+    assert.throws(() => graph.targets.pop());
+    stage.variables.id.name = 'renamed';
+    runtime.emit('edit');
+    assert.deepEqual(index.lookup({name: '開始'}), {ok: false, code: 'NOT_FOUND'});
+    assert.equal(index.lookup({name: 'renamed'}).ok, true);
+    assert.equal(scans, 2);
+    stage.variables.id.name = '開始';
+    b.blocks.getBlock('dynamic').inputs.BROADCAST_INPUT.block = 'deleted';
+    runtime.emit('edit');
+    assert.equal(index.unknownSends()[0].reason, 'unresolved');
+    assert.equal(index.lookup({name: '開始'}).ok, true);
+    index.dispose();
+    assert.equal(runtime.listenerCount('edit'), 0);
+    assert.deepEqual(index.lookup({key: 'id'}), {ok: false, code: 'UNAVAILABLE'});
+});
+
+test('block queries isolate errors and never run scripts or rescan for clones', () => {
+    const {runtime, clone, stage} = queryFixture();
+    const u = {thread: {}, target: clone}, other = {...u, thread: {}};
+    let scans = 0;
+    const scripts = stage.blocks.getScripts;
+    stage.blocks.getScripts = () => { scans++; return scripts(); };
+    let japanese = false;
+    const ext = createMessageBlocks(runtime, () => japanese);
+    assert.equal(ext.getInfo().name, 'Message queries');
+    japanese = true;
+    assert.equal(ext.getInfo().name, 'メッセージ照会');
+    const args = {MESSAGE: '開始', DIRECTION: 'receive', TARGET: '_myself_'};
+    assert.equal(ext.hasReceiver(args, u), true);
+    assert.deepEqual(['receivers', 'hats', 'senders', 'sends', 'waits'].map(METRIC =>
+        ext.count({...args, METRIC}, u)), [2, 3, 1, 1, 1]);
+    assert.equal(ext.sprites(args, u), '["A"]');
+    assert.equal(ext.targetMessages(args, u), '["開始"]');
+    assert.equal(ext.targetUses(args, u), true);
+    assert.equal(ext.unknownCount({}, u), 1);
+    assert.equal(ext.messageNames({STATUS: 'unused'}, u), '["idle"]');
+    assert.equal(ext.count({MESSAGE: 'absent'}, u), 0);
+    assert.equal(ext.sprites({MESSAGE: 'absent'}, u), '[]');
+    assert.equal(ext.targetUses({...args, TARGET: 'absent'}, u), false);
+    assert.equal(ext.lastError({}, u), 'NO_TARGET');
+    assert.equal(ext.lastError({}, other), '');
+    runtime.emit('targetWasCreated', clone);
+    runtime.emit('targetWasRemoved', clone);
+    assert.equal(ext.hasReceiver(args, u), true);
+    assert.equal(scans, 1);
+    assert.equal(ext.lastError({}, u), '');
+    stage.variables.idle.name = '開始';
+    runtime.emit('PROJECT_CHANGED');
+    assert.equal(ext.count(args, u), '');
+    assert.equal(ext.lastError({}, u), 'AMBIGUOUS');
+    runtime.targets = [];
+    runtime.emit('PROJECT_LOADED');
+    assert.equal(ext.lastError({}, u), '');
+    assert.equal(ext.hasReceiver(args, u), false);
+    assert.equal(ext.lastError({}, u), 'UNAVAILABLE');
+    ext.dispose();
+    assert.deepEqual(runtime.eventNames(), []);
 });
